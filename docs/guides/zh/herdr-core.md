@@ -22,7 +22,7 @@ Herdr 提供两款独立产品：**Herdr 桌面端**（底层运行 **Herdr Core
   ~/.local/bin/herdr-core server start
   ```
 
-  如需直接运行 `herdr-core`，请将 `~/.local/bin` 加入 shell 的 `PATH`。通过 SSH 连接时，Heeler 优先使用 SSH `PATH` 中的 `herdr-core`，其次是 `~/.local/bin/herdr-core`，再依次查找 Homebrew、`/usr/local/bin`、MacPorts、Nix 和 Cargo 的标准目录，在 macOS 上最后查找 `~/.local/share/herdr-core` 中的应用包。如果安装在其他位置，请将其目录加入非交互式 SSH 命令使用的 `PATH`。
+  如需直接运行 `herdr-core`，请将 `~/.local/bin` 加入 shell 的 `PATH`。通过 SSH 连接时，Heeler 优先使用 SSH `PATH` 中的 `herdr-core`，其次是 `~/.local/bin/herdr-core`，再按以下顺序查找标准目录：macOS 上的 Homebrew（`/opt/homebrew/bin`）、`/usr/local/bin`、MacPorts、Linux 上的 Homebrew、Nix 和 Cargo，在 macOS 上最后查找 `~/.local/share/herdr-core` 中的应用包。如果安装在其他位置，请将其目录加入非交互式 SSH 命令使用的 `PATH`。
 - **Windows：** 前往 [herdr.dev/download](https://herdr.dev/download/) 或 [herdr.dev/core](https://herdr.dev/core/) 安装，然后参阅 [Native Windows](#native-windows)。
 
 ## 添加 Host
