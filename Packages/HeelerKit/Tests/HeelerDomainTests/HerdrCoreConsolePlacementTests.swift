@@ -158,7 +158,7 @@ struct HerdrCoreConsolePlacementTests {
             state.map {
                 HerdrCoreTerminalStatus(state: $0, kind: nil, progress: nil, app: app, title: "", message: "")
             },
-            records: [:], reported: true)
+            records: [:], reported: true, time: .omitted)
     }
 
     private func traceCounts(during update: () -> Void) -> [String: Int] {
@@ -239,6 +239,96 @@ struct HerdrCoreConsolePlacementTests {
         }
         #expect(projection.agentsByPane["t0"]?.agent.cwd == "/work/app")
         #expect(projection.terminalsByPane["t0"]?.gridColumns == 80)
+    }
+
+    private static func timed(_ record: JSONValue, _ milliseconds: Int) -> JSONValue {
+        guard case .object(var fields) = record else { return record }
+        fields["status_ms"] = .number(Double(milliseconds))
+        return .object(fields)
+    }
+
+    private static func statusLine(sequence: Int, _ data: [String: JSONValue]) -> Data {
+        line(
+            "event",
+            .object([
+                "seq": .number(Double(sequence)), "type": .string("status"),
+                "terminal": .string("t0"), "data": .object(data),
+            ]))
+    }
+
+    @Test func aLiveStatusCarriesTheCoresTimeAndNeverInventsOne() async throws {
+        let transport = ScriptedCoreTransport(subscribeResults: [
+            Self.subscribeResult([
+                Self.timed(Self.agentRecord("t0", cwd: "/work/app"), 100),
+                Self.timed(Self.agentRecord("t1", cwd: "/work/app"), 50),
+            ])
+        ])
+        let store = try await started(transport)
+        defer { store.setHosts([]) }
+        let projection = try #require(store.coreProjection(on: host.id))
+        let neighbor = try #require(projection.terminalRecord(at: "t1"))
+        #expect(neighbor.statusMilliseconds == 50)
+        #expect(projection.terminalRecord(at: "t0")?.statusMilliseconds == 100)
+
+        var cursor = HerdrCoreTypedEventCursor(sequence: 1)
+        func apply(_ line: Data) throws -> HerdrCoreTerminalRecord {
+            projection.applyEventForTesting(try #require(try cursor.decode(line: line)))
+            return try #require(projection.terminalRecord(at: "t0"))
+        }
+        func state(_ word: String, title: String = "") -> JSONValue {
+            .object(["state": .string(word), "app": .string("claude-code"), "title": .string(title)])
+        }
+        let question: JSONValue = .object([
+            "job/task": .object([
+                "state": .string("blocked"), "kind": .string("question"), "msg": .string("Why?"),
+            ])
+        ])
+
+        var record = try apply(Self.statusLine(
+            sequence: 2, ["status": state("blocked"), "reported": .bool(true), "status_ms": .number(200)]))
+        #expect(record.statusMilliseconds == 200)
+
+        record = try apply(Self.statusLine(
+            sequence: 3, ["status": state("done", title: "Reviewed"), "reported": .bool(true)]))
+        #expect(record.statusMilliseconds == 200)
+        #expect(record.status?.state == "done")
+        #expect(record.status?.title == "Reviewed")
+
+        record = try apply(Self.statusLine(
+            sequence: 4, ["status": .null, "reported": .bool(true), "status_ms": .null]))
+        #expect(record.statusMilliseconds == nil)
+
+        // A blocked child with no root report still takes the time the core gives.
+        record = try apply(Self.statusLine(
+            sequence: 5,
+            ["status": .null, "records": question, "reported": .bool(true), "status_ms": .number(300)]))
+        #expect(record.statusMilliseconds == 300)
+        #expect(record.status == nil)
+
+        record = try apply(Self.statusLine(
+            sequence: 6,
+            [
+                "status": state("idle"), "records": question, "reported": .bool(true),
+                "status_ms": .number(400),
+            ]))
+        #expect(record.statusMilliseconds == 400)
+        #expect(record.status?.state == "idle")
+        #expect(record.records["job/task"]?.state == "blocked")
+        #expect(record.records["job/task"]?.message == "Why?")
+        #expect(record.reported)
+        #expect(projection.terminalRecord(at: "t1") == neighbor)
+
+        record = try apply(Self.line(
+            "missed",
+            Self.subscribeResult(sequence: 20, [Self.timed(Self.agentRecord("t0", cwd: "/work/app"), 500)])))
+        #expect(record.statusMilliseconds == 500)
+        #expect(try cursor.decode(line: Self.statusLine(
+            sequence: 19, ["status": .null, "status_ms": .number(900)])) == nil)
+
+        // An older core's snapshot has no time, and the last one does not stand in for it.
+        record = try apply(Self.line(
+            "missed", Self.subscribeResult(sequence: 30, [Self.agentRecord("t0", cwd: "/work/app")])))
+        #expect(record.statusMilliseconds == nil)
     }
 
     @Test func aForegroundDirectoryChangeRebuildsAndLooksUpTheDesktopWorkspaceCheckout() async throws {
