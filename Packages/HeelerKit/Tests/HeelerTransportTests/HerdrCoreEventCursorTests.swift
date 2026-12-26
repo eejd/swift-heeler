@@ -117,6 +117,27 @@ import HeelerExtensionCore
         #expect(throws: TransportError.self) { try cursor.decode(line: Data(line.utf8)) }
     }
 
+    @Test(arguments: [
+        ("", HerdrCoreStatusTime.omitted),
+        (#","status_ms":null"#, .replace(nil)),
+        (#","status_ms":0"#, .replace(0)),
+        (#","status_ms":1766700000000"#, .replace(1_766_700_000_000)),
+    ])
+    func aStatusEventTellsAnAbsentTimeFromAClearedOne(field: String, time: HerdrCoreStatusTime) throws {
+        var cursor = HerdrCoreTypedEventCursor(sequence: 4)
+        let line = #"{"jsonrpc":"2.0","method":"event","params":{"seq":5,"type":"status","terminal":"t3","data":{"status":null,"records":{},"reported":true\#(field)}}}"#
+        #expect(try cursor.decode(line: Data(line.utf8))
+            == .status(terminal: "t3", nil, records: [:], reported: true, time: time))
+        #expect(cursor.sequence == 5)
+    }
+
+    @Test func aStatusTimeOfTheWrongTypeIsMalformedAndAdvancesNothing() {
+        var cursor = HerdrCoreTypedEventCursor(sequence: 4)
+        let line = #"{"jsonrpc":"2.0","method":"event","params":{"seq":5,"type":"status","terminal":"t3","data":{"status":null,"status_ms":"200"}}}"#
+        #expect(throws: TransportError.self) { try cursor.decode(line: Data(line.utf8)) }
+        #expect(cursor.sequence == 4)
+    }
+
     // MARK: Typed decoding from the shared vectors
 
     private func decodeVector(_ name: String) throws -> HerdrCoreEvent? {
@@ -139,8 +160,9 @@ import HeelerExtensionCore
         #expect(try decodeVector("status") == .status(
             terminal: "t3",
             HerdrCoreTerminalStatus(state: "working", kind: nil, progress: 10, app: "claude-code", title: "", message: ""),
-            records: [:], reported: true))
-        #expect(try decodeVector("status-cleared") == .status(terminal: "t3", nil, records: [:], reported: true))
+            records: [:], reported: true, time: .omitted))
+        #expect(try decodeVector("status-cleared")
+            == .status(terminal: "t3", nil, records: [:], reported: true, time: .omitted))
         #expect(try decodeVector("turn") == .turn(terminal: "t3", turn: 1, state: "done"))
         #expect(try decodeVector("turn-cleared") == .turn(terminal: "t3", turn: 2, state: nil))
         #expect(try decodeVector("labels") == .labels(terminal: "t3", ["heeler.workspace": "w2"]))

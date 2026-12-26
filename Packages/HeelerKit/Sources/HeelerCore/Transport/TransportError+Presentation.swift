@@ -224,7 +224,7 @@ package extension TransportError {
             TransportErrorPresentation(
                 summary: String(localized: "Herdr Core is not installed"),
                 detail: String(localized:
-                    "It is not on the SSH PATH or at ~/.local/bin/herdr-core, or where its installer puts it on native Windows"),
+                    "It is not on the SSH PATH, at ~/.local/bin/herdr-core, in common installation directories, or where its installer puts it on native Windows"),
                 recoverySuggestion: String(localized: "Install Herdr Core on the Host, then check again."))
         case .herdrCoreNotRunning(let socketPath, _) where HerdrCoreLocator.isWindowsPipe(socketPath):
             TransportErrorPresentation(

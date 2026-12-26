@@ -7,7 +7,10 @@ import Foundation
 /// The script runs only `herdr-core --version`, which exits while parsing its
 /// arguments, never `hc` by that name: the installer links `hc` only when no
 /// other program owns the name, and every other subcommand can start a core.
-/// It keeps the exec's PATH as it is.
+/// It keeps the exec's PATH as it is, and asks that PATH first. A non-interactive
+/// SSH PATH often lacks where the core was installed, so it then looks in the
+/// installer's own link, package managers' fixed directories, and on macOS the
+/// app bundles. Any other prefix is for the PATH to name.
 package enum HerdrCoreLocator {
     /// What a Unix Host's `uname -s` prints as `kernel` on Linux.
     package static let linuxKernel = "Linux"
@@ -38,7 +41,7 @@ package enum HerdrCoreLocator {
 
         /// `uname -s` on Unix, `windowsKernel` on native Windows.
         package let kernel: String
-        /// Absolute. Nil when neither place holds a program that identifies
+        /// Absolute. Nil when no place looked in holds a program that identifies
         /// itself as the core, which reads as not installed.
         package let executablePath: String?
         /// Absolute. A native Windows Host's installer path holds a file that did
@@ -94,7 +97,9 @@ package enum HerdrCoreLocator {
     /// begin marker starts its own line after whatever the user's shell printed.
     /// A `core.lock` holding a line break is reported as a field the parser
     /// refuses, so its contents can never read as fields of their own.
-    package static func script(session: String, nonce: String) throws -> Data {
+    /// `systemRoot` is put before the fixed absolute directories, so a test can
+    /// keep them off the machine it runs on. A Host's script leaves it empty.
+    package static func script(session: String, nonce: String, systemRoot: String = "") throws -> Data {
         guard HerdrCoreSessionName.isValid(session) else { throw SessionRefused(session: session) }
         let name = HerdrCoreSessionName.normalized(session)
         return Data(
@@ -103,7 +108,8 @@ package enum HerdrCoreLocator {
             __nl='
             '
             printf '\\n%s begin\\n' \(quoted(nonce))
-            printf 'kernel %s\\n' "$(uname -s 2>/dev/null)"
+            __kernel=$(uname -s 2>/dev/null)
+            printf 'kernel %s\\n' "$__kernel"
             [ -z "${HOME:-}" ] || printf 'home %s\\n' "$HOME"
             __probe() {
                 case "$1" in /*) ;; *) return 1 ;; esac
@@ -114,8 +120,29 @@ package enum HerdrCoreLocator {
                 printf 'executable %s\\n' "$1"
                 printf 'version %s\\n' "${__version#* }"
             }
-            __candidate=$(command -v herdr-core 2>/dev/null) || __candidate=
-            __probe "$__candidate" || __probe "${HOME:-}/.local/bin/herdr-core" || :
+            __on_path=$(command -v herdr-core 2>/dev/null) || __on_path=
+            __root=\(quoted(systemRoot))
+            case "${HOME:-}" in /*) __home=$HOME ;; *) __home= ;; esac
+            if [ "$__kernel" = \(macOSKernel) ]; then __bundles=${__home:+$__home/.local/share/herdr-core}; else __bundles=; fi
+            __find() {
+                __probe "$__on_path" && return
+                for __candidate in \\
+                    "${__home:+$__home/.local/bin/herdr-core}" \\
+                    "$__root/opt/homebrew/bin/herdr-core" \\
+                    "$__root/usr/local/bin/herdr-core" \\
+                    "$__root/opt/local/bin/herdr-core" \\
+                    "$__root/opt/local/sbin/herdr-core" \\
+                    "$__root/home/linuxbrew/.linuxbrew/bin/herdr-core" \\
+                    "${__home:+$__home/.nix-profile/bin/herdr-core}" \\
+                    "$__root/run/current-system/sw/bin/herdr-core" \\
+                    "${__home:+$__home/.cargo/bin/herdr-core}" \\
+                    "${__bundles:+$__bundles/current/Contents/MacOS/herdr-core}" \\
+                    "${__bundles:+$__bundles/Herdr Core.app/Contents/MacOS/herdr-core}"; do
+                    [ "$__candidate" = "$__on_path" ] && continue
+                    __probe "$__candidate" && return
+                done
+            }
+            __find
             __state=${XDG_STATE_HOME:-${HOME:-}/.local/state}/herdr-core/$__session
             if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
                 __run=$XDG_RUNTIME_DIR/herdr-core

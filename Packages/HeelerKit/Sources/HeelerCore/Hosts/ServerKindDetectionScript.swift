@@ -36,7 +36,8 @@ package enum ServerKindDetectionScript {
     }
 
     package static func script(
-        session: String, nonce: String, herdrRead: String, herdrMachinesRead: String? = nil
+        session: String, nonce: String, herdrRead: String, herdrMachinesRead: String? = nil,
+        systemRoot: String = ""
     ) -> Data {
         var script = Data(
             """
@@ -68,7 +69,7 @@ package enum ServerKindDetectionScript {
 
                 """.utf8))
         script.append(Data(RexProbe.script(nonce: nonce).utf8))
-        if let locator = try? HerdrCoreLocator.script(session: session, nonce: nonce) {
+        if let locator = try? HerdrCoreLocator.script(session: session, nonce: nonce, systemRoot: systemRoot) {
             script.append(Data(HerdrCoreLocator.namedSessionsScript(nonce: nonce).utf8))
             script.append(locator)
         } else {
