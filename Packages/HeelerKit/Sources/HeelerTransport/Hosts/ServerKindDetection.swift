@@ -88,21 +88,26 @@ package struct ServerKindDetection: Equatable, Sendable {
         return "\(HerdrHostPath.pathExport); exec \(SSHTransportSettings.defaultMachineListCommand)"
     }
 
-    package static func script(session: String, nonce: String, herdrLauncher: HerdrLauncher? = nil) -> Data {
+    package static func script(
+        session: String, nonce: String, herdrLauncher: HerdrLauncher? = nil, systemRoot: String = ""
+    ) -> Data {
         ServerKindDetectionScript.script(
             session: session,
             nonce: nonce,
             herdrRead: herdrRead,
-            herdrMachinesRead: herdrMachinesRead(launcher: herdrLauncher))
+            herdrMachinesRead: herdrMachinesRead(launcher: herdrLauncher),
+            systemRoot: systemRoot)
     }
 
     /// The one exec. It throws when the exec failed or its output was cut short,
     /// which says nothing about what the Host runs. A native Windows Host is
-    /// never asked about tmux; Rex is looked for by its named pipe.
+    /// never asked about tmux; Rex is looked for by its named pipe. `systemRoot`
+    /// is the locator's, for a test Host whose own machine may have a core.
     package static func run(
         over connection: any ServerKindDetectionConnection, session: String,
         herdrLauncher: HerdrLauncher? = nil,
-        nonce: String = UUID().uuidString
+        nonce: String = UUID().uuidString,
+        systemRoot: String = ""
     ) async throws -> ServerKindDetection {
         let platform = try await connection.corePlatform()
         let result =
@@ -110,7 +115,7 @@ package struct ServerKindDetection: Equatable, Sendable {
             ? try await connection.runWindowsCommand(
                 ServerKindDetectionScript.windowsCommand(session: session, nonce: nonce), for: .serverKindDetection)
             : try await connection.runServerKindDetection(
-                script(session: session, nonce: nonce, herdrLauncher: herdrLauncher))
+                script(session: session, nonce: nonce, herdrLauncher: herdrLauncher, systemRoot: systemRoot))
         guard result.exitStatus == 0 else {
             throw TransportError.malformedResponse(
                 String(localized: "Server Kind detection exited with status \(result.exitStatus)."))

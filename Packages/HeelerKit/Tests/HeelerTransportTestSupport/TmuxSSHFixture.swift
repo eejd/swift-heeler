@@ -284,7 +284,9 @@ package struct TmuxSSHFixture: Sendable {
             try await SSHTransportConnector().connectForDetection(settings: detectionSettings)
         }
         do {
-            let found = try await ServerKindDetection.run(over: connection, session: typedSocket)
+            // The runner may have a core of its own in a package manager's directory.
+            let found = try await ServerKindDetection.run(
+                over: connection, session: typedSocket, systemRoot: configuration.homePath + "/system")
             try await connection.close()
             return found
         } catch {

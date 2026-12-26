@@ -22,7 +22,7 @@ Herdr offers two separate products: **Herdr Desktop** (which runs **Herdr Core**
   ~/.local/bin/herdr-core server start
   ```
 
-  Add `~/.local/bin` to your shell `PATH` if you want to run `herdr-core` directly. Over SSH, Heeler uses the `herdr-core` on the SSH `PATH` first, then `~/.local/bin/herdr-core`, then the standard Homebrew, `/usr/local/bin`, MacPorts, Nix, and Cargo directories, and on macOS the app bundles in `~/.local/share/herdr-core`. If yours is anywhere else, add its directory to the `PATH` that non-interactive SSH commands get.
+  Add `~/.local/bin` to your shell `PATH` if you want to run `herdr-core` directly. Over SSH, Heeler uses the `herdr-core` on the SSH `PATH` first, then `~/.local/bin/herdr-core`, then the standard directories of Homebrew on macOS (`/opt/homebrew/bin`), `/usr/local/bin`, MacPorts, Homebrew on Linux, Nix, and Cargo, in that order, and on macOS last the app bundles in `~/.local/share/herdr-core`. If yours is anywhere else, add its directory to the `PATH` that non-interactive SSH commands get.
 - **Windows:** Install from [herdr.dev/download](https://herdr.dev/download/) or [herdr.dev/core](https://herdr.dev/core/), then follow [Native Windows](#native-windows).
 
 ## Add a Host
