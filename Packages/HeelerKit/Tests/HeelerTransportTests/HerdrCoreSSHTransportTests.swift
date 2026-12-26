@@ -32,6 +32,21 @@ import HeelerExtensionCore
         try await transport.close()
     }
 
+    @Test func aMacsPackageManagedCoreConnectsOverItsLockWithNothingStarted() async throws {
+        let host = ScriptedCoreHost(
+            locator: ScriptedCoreHost.locatorLines(
+                executable: "/opt/local/bin/herdr-core", lock: "/Users/me/core.sock", socketFile: true,
+                kernel: "Darwin"),
+            channel: .answersHello(ScriptedCoreHost.helloReply()))
+        let transport = host.transport()
+
+        _ = try await transport.hello()
+
+        #expect(await transport.lastLocation()?.executablePath == "/opt/local/bin/herdr-core")
+        #expect(await host.log == ["locator", "open /Users/me/core.sock"])
+        try await transport.close()
+    }
+
     @Test func callersThatRaceShareOneLink() async throws {
         let host = ScriptedCoreHost(channel: .answersHello(ScriptedCoreHost.helloReply()))
         let transport = host.transport()

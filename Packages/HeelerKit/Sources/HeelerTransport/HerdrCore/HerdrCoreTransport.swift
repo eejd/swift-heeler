@@ -346,6 +346,7 @@ package actor HerdrCoreSSHTransport: HerdrCoreTransport {
     package nonisolated var hostHelperHost: any HostHelperHost { connection }
     private nonisolated let connection: any HerdrCoreHostConnection
     private let session: String
+    private let locatorSystemRoot: String
     private let nonce: @Sendable () -> String
     private let sleep: HerdrCoreLink.Sleep
     private var opening: Task<Opened, any Error>?
@@ -378,12 +379,14 @@ package actor HerdrCoreSSHTransport: HerdrCoreTransport {
     package init(
         connection: any HerdrCoreHostConnection,
         session: String,
+        locatorSystemRoot: String = "",
         nonce: @escaping @Sendable () -> String = { UUID().uuidString },
         sleep: @escaping HerdrCoreLink.Sleep = { try await Task.sleep(for: $0) }
     ) {
         routeID = connection.routeID
         self.connection = connection
         self.session = session
+        self.locatorSystemRoot = locatorSystemRoot
         self.nonce = nonce
         self.sleep = sleep
     }
@@ -394,7 +397,7 @@ package actor HerdrCoreSSHTransport: HerdrCoreTransport {
             let result: GitExecResult
             do {
                 result = try await connection.runCoreLocator(
-                    try HerdrCoreLocator.script(session: session, nonce: nonce))
+                    try HerdrCoreLocator.script(session: session, nonce: nonce, systemRoot: locatorSystemRoot))
             } catch is HerdrCoreLocator.SessionRefused {
                 throw TransportError.herdrCoreSessionNameRefused(
                     reason: HerdrCoreSessionName.refusal(session) ?? "")
@@ -460,7 +463,7 @@ package actor HerdrCoreSSHTransport: HerdrCoreTransport {
         }
         do {
             return try await connection.runCoreLocator(
-                try HerdrCoreLocator.script(session: session, nonce: nonce))
+                try HerdrCoreLocator.script(session: session, nonce: nonce, systemRoot: locatorSystemRoot))
         } catch is HerdrCoreLocator.SessionRefused {
             throw TransportError.herdrCoreSessionNameRefused(reason: HerdrCoreSessionName.refusal(session) ?? "")
         }

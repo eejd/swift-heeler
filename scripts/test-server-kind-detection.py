@@ -38,7 +38,7 @@ SOURCES = [
 ]
 NONCE = "0123456789abcdef"
 # The shape of ServerKindDetection's read, with one directory the exec's PATH lacks.
-HERDR_READ = 'export PATH="$HOME/.cargo/bin:$PATH"; exec herdr session list --json'
+HERDR_READ = 'export PATH="$HOME/tui-only/bin:$PATH"; exec herdr session list --json'
 SESSIONS = '{\n  "sessions": [\n    {"name": "default", "default": true, "running": false}\n  ]\n}'
 
 MAIN = """
@@ -76,8 +76,8 @@ let arguments = CommandLine.arguments
 let nonce = "%s"
 switch arguments[1] {
 case "script":
-    FileHandle.standardOutput.write(
-        ServerKindDetectionScript.script(session: arguments[2], nonce: nonce, herdrRead: arguments[3]))
+    FileHandle.standardOutput.write(ServerKindDetectionScript.script(
+        session: arguments[2], nonce: nonce, herdrRead: arguments[3], systemRoot: arguments[4]))
 case "parse":
     let output = FileHandle.standardInput.readDataToEndOfFile()
     guard let parsed = try? ServerKindDetectionScript.parse(stdout: output, session: arguments[2], nonce: nonce)
@@ -193,7 +193,7 @@ class DetectionTestCase(unittest.TestCase):
         self, shell: list[str], session: str = "work", banner: bytes = b"", extra_env: dict | None = None,
     ) -> dict:
         script = subprocess.run(
-            [str(self.binary), "script", session, HERDR_READ], check=True, capture_output=True,
+            [str(self.binary), "script", session, HERDR_READ, str(self.root)], check=True, capture_output=True,
         ).stdout
         env = {**self.env(), **(extra_env or {})}
         result = subprocess.run(shell, input=script, env=env, capture_output=True, timeout=20)
@@ -279,13 +279,13 @@ class FindingTests(DetectionTestCase):
         self.assertEqual(self.called(), ["herdr session list --json", "herdr-core --version"])
 
     def test_the_herdr_read_finds_herdr_through_its_own_path(self) -> None:
-        self.herdr(self.home / ".cargo/bin")
+        self.herdr(self.home / "tui-only/bin")
         for shell in shells():
             with self.subTest(shell=shell):
                 self.assertEqual(self.detect(shell)["status"], 0)
 
     def test_the_herdr_reads_path_does_not_reach_the_locator(self) -> None:
-        self.core(self.home / ".cargo/bin")
+        self.core(self.home / "tui-only/bin")
         for shell in shells():
             with self.subTest(shell=shell):
                 self.assertIsNone(self.detect(shell)["executable"])
@@ -299,6 +299,17 @@ class FindingTests(DetectionTestCase):
                 self.assertEqual(found["status"], 3)
                 self.assertEqual(found["output"].strip(), "not json")
                 self.assertEqual(found["executable"], str(program))
+
+    def test_a_core_in_a_package_managers_directory_is_found_beside_a_failing_herdr(self) -> None:
+        self.herdr(self.path_dir, status=3, output="not json")
+        program = self.core(self.root / "opt/local/bin")
+        for shell in shells():
+            with self.subTest(shell=shell):
+                found = self.detect(shell)
+                self.assertEqual(found["status"], 3)
+                self.assertEqual(found["output"].strip(), "not json")
+                self.assertEqual(found["executable"], str(program))
+                self.assertEqual(found["version"], "0.1.13")
 
     def test_a_herdr_output_without_a_final_newline_stays_framed(self) -> None:
         self.program(self.path_dir / "herdr", "printf '{}'")
@@ -338,7 +349,7 @@ class FindingTests(DetectionTestCase):
 
     def test_output_cut_short_does_not_parse(self) -> None:
         script = subprocess.run(
-            [str(self.binary), "script", "work", HERDR_READ], check=True, capture_output=True
+            [str(self.binary), "script", "work", HERDR_READ, str(self.root)], check=True, capture_output=True
         ).stdout
         whole = subprocess.run(["/bin/sh"], input=script, env=self.env(), capture_output=True).stdout
         end = f"{NONCE} end".encode()

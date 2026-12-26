@@ -19,6 +19,7 @@ struct TransportErrorPresentationTests {
         let notInstalled = TransportError.herdrCoreNotInstalled.presentation
         #expect(notInstalled.summary == "Herdr Core is not installed")
         #expect(notInstalled.detail?.contains("~/.local/bin/herdr-core") == true)
+        #expect(notInstalled.detail?.contains("common installation directories") == true)
         #expect(notInstalled.detail?.contains("native Windows") == true)
         #expect(notInstalled.recoverySuggestion?.contains("Install") == true)
 

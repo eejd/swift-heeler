@@ -120,7 +120,9 @@ struct HerdrCoreTransportE2ETests {
                 return
             }
             try await fixture.hidingCoreExecutable { () async throws in
-                #expect(try await fixture.helloFailure() == .herdrCoreNotInstalled)
+                // The runner may have a core of its own in a package manager's directory.
+                let systemRoot = fixture.configuration.homePath + "/system"
+                #expect(try await fixture.helloFailure(locatorSystemRoot: systemRoot) == .herdrCoreNotInstalled)
             }
 
             // The app's Herdr TUI transport refuses this Host outright.
@@ -973,9 +975,14 @@ private struct CoreSSHFixture: Sendable {
         return result
     }
 
-    func connectCore() async throws -> any HerdrCoreTransport {
+    func connectCore(locatorSystemRoot: String? = nil) async throws -> any HerdrCoreTransport {
         for attempt in 1...Self.connectAttempts {
             do {
+                if let root = locatorSystemRoot {
+                    return HerdrCoreSSHTransport(
+                        connection: try await HeelerSSHTransport.connect(settings: settings()),
+                        session: session, locatorSystemRoot: root)
+                }
                 return try await SSHTransportConnector().connectCore(settings: settings())
             } catch TransportError.timedOut where attempt < Self.connectAttempts {
                 continue
@@ -984,9 +991,9 @@ private struct CoreSSHFixture: Sendable {
         throw TransportError.timedOut
     }
 
-    func helloFailure() async throws -> TransportError {
+    func helloFailure(locatorSystemRoot: String? = nil) async throws -> TransportError {
         for attempt in 1...Self.connectAttempts {
-            let transport = try await connectCore()
+            let transport = try await connectCore(locatorSystemRoot: locatorSystemRoot)
             do {
                 let info = try await transport.hello()
                 try? await transport.close()

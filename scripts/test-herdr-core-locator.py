@@ -36,7 +36,9 @@ let arguments = CommandLine.arguments
 let nonce = "%s"
 switch arguments[1] {
 case "script":
-    guard let script = try? HerdrCoreLocator.script(session: arguments[2], nonce: nonce) else {
+    guard let script = try? HerdrCoreLocator.script(
+        session: arguments[2], nonce: nonce, systemRoot: arguments[3])
+    else {
         exit(65)
     }
     FileHandle.standardOutput.write(script)
@@ -121,6 +123,27 @@ class LocatorTestCase(unittest.TestCase):
     def installed(self, version: str = "hc 0.1.13") -> Path:
         return self.program(self.home / ".local/bin/herdr-core", version)
 
+    def fallbacks(self, kernel: str) -> list[Path]:
+        """Where the script looks after PATH, in order, below this test's root."""
+        found = [
+            self.home / ".local/bin", self.root / "opt/homebrew/bin", self.root / "usr/local/bin",
+            self.root / "opt/local/bin", self.root / "opt/local/sbin",
+            self.root / "home/linuxbrew/.linuxbrew/bin", self.home / ".nix-profile/bin",
+            self.root / "run/current-system/sw/bin", self.home / ".cargo/bin",
+        ]
+        if kernel == "Darwin":
+            found += self.bundles()
+        return [directory / "herdr-core" for directory in found]
+
+    def bundles(self) -> list[Path]:
+        share = self.home / ".local/share/herdr-core"
+        return [share / "current/Contents/MacOS", share / "Herdr Core.app/Contents/MacOS"]
+
+    def kernel(self, name: str) -> None:
+        path = self.path_dir / "uname"
+        path.write_text(f"#!/bin/sh\nprintf '%s\\n' '{name}'\n")
+        path.chmod(0o755)
+
     def lock(self, session: str, contents: str, state: Path | None = None) -> None:
         directory = (state or self.home / ".local/state") / "herdr-core" / session
         directory.mkdir(parents=True, exist_ok=True)
@@ -134,11 +157,15 @@ class LocatorTestCase(unittest.TestCase):
 
     def run_script(self, shell: list[str], session: str = "work", **environment: str) -> bytes:
         script = subprocess.run(
-            [str(self.binary), "script", session], check=True, capture_output=True).stdout
-        env = {"HOME": str(self.home), "PATH": f"{self.path_dir}:/usr/bin:/bin", **environment}
-        result = subprocess.run(shell, input=script, env=env, capture_output=True, timeout=20)
+            [str(self.binary), "script", session, str(self.root)], check=True, capture_output=True).stdout
+        env = {"HOME": str(self.home), "PATH": self.exec_path(), **environment}
+        result = subprocess.run(
+            shell, input=script, env=env, cwd=self.root, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
+
+    def exec_path(self) -> str:
+        return f"{self.path_dir}:/usr/bin:/bin"
 
     def locate(self, shell: list[str], session: str = "work", **environment: str) -> dict:
         output = self.run_script(shell, session, **environment)
@@ -203,6 +230,83 @@ class InstallTests(LocatorTestCase):
         self.installed()
         self.locate(["/bin/sh"])
         self.assertEqual(self.called(), "herdr-core --version\n")
+
+    def test_each_standard_directory_is_found_when_path_lacks_it(self) -> None:
+        for kernel in ("Darwin", "Linux"):
+            self.kernel(kernel)
+            for path in self.fallbacks(kernel):
+                self.program(path, "herdr-core 0.2.0")
+                for shell in shells():
+                    with self.subTest(kernel=kernel, path=path, shell=shell):
+                        location = self.locate(shell)
+                        self.assertEqual(location["executable"], str(path))
+                        self.assertEqual(location["version"], "0.2.0")
+                path.unlink()
+        self.assertEqual(set(self.called().splitlines()), {"herdr-core --version"})
+
+    def test_the_app_bundles_are_looked_in_only_on_macos(self) -> None:
+        self.kernel("Linux")
+        for directory in self.bundles():
+            self.program(directory / "herdr-core", "herdr-core 0.2.0")
+        for shell in shells():
+            with self.subTest(shell=shell):
+                self.assertIsNone(self.locate(shell)["executable"])
+        self.assertEqual(self.called(), "")
+
+    def test_the_standard_directories_are_tried_in_order_and_the_first_answer_ends_it(self) -> None:
+        self.kernel("Darwin")
+        paths = self.fallbacks("Darwin")
+        for shell in shells():
+            for path in paths:
+                self.program(path, "herdr-core 0.2.0")
+            for path in paths:
+                with self.subTest(shell=shell, path=path):
+                    self.calls.write_text("")
+                    self.assertEqual(self.locate(shell)["executable"], str(path))
+                    self.assertEqual(self.called(), "herdr-core --version\n")
+                path.unlink()
+
+    def test_the_execs_path_comes_before_every_standard_directory(self) -> None:
+        self.kernel("Darwin")
+        for path in self.fallbacks("Darwin"):
+            self.program(path, "herdr-core 0.2.0")
+        custom = self.program(self.root / "custom/bin/herdr-core", "herdr-core 0.3.0")
+        for shell in shells():
+            with self.subTest(shell=shell):
+                location = self.locate(shell, PATH=f"{custom.parent}:{self.exec_path()}")
+                self.assertEqual(location["executable"], str(custom))
+                self.assertEqual(location["version"], "0.3.0")
+
+    def test_programs_that_do_not_answer_as_the_core_do_not_hide_a_later_one(self) -> None:
+        self.kernel("Linux")
+        banner, failing, plain, later = self.fallbacks("Linux")[:4]
+        self.program(banner, "Health Check 2.0")
+        self.program(failing, "herdr-core 0.2.0", status=3)
+        self.program(plain, "herdr-core 0.2.0").chmod(0o644)
+        self.program(later, "herdr-core 0.2.0")
+        for shell in shells():
+            with self.subTest(shell=shell):
+                self.assertEqual(self.locate(shell)["executable"], str(later))
+
+    def test_a_path_program_that_fails_is_not_asked_again_at_its_standard_directory(self) -> None:
+        failing = self.program(self.home / ".local/bin/herdr-core", "herdr-core 0.2.0", status=3)
+        later = self.program(self.root / "opt/local/bin/herdr-core", "herdr-core 0.2.0")
+        for shell in shells():
+            with self.subTest(shell=shell):
+                self.calls.write_text("")
+                location = self.locate(shell, PATH=f"{failing.parent}:{self.exec_path()}")
+                self.assertEqual(location["executable"], str(later))
+                self.assertEqual(self.called(), "herdr-core --version\n" * 2)
+
+    def test_a_home_that_is_not_absolute_is_not_looked_in(self) -> None:
+        self.kernel("Darwin")
+        for path in self.fallbacks("Darwin"):
+            if path.is_relative_to(self.home):
+                self.program(path, "herdr-core 0.2.0")
+        for shell in shells():
+            with self.subTest(shell=shell):
+                self.assertIsNone(self.locate(shell, HOME=self.home.name)["executable"])
+        self.assertEqual(self.called(), "")
 
     def test_the_output_says_nothing_of_the_exec_environment(self) -> None:
         self.installed()
@@ -334,12 +438,15 @@ class StartupOutputTests(LocatorTestCase):
 
     def startup_shells(self) -> list[tuple[list[str], str]]:
         found = []
+        # The machine's own startup files, such as macOS's path_helper, may put a
+        # core installed here back on PATH.
+        command = f"PATH='{self.exec_path()}'; export PATH; /bin/sh -s"
         bash = shutil.which("bash")
         if bash:
-            found.append(([bash, "--login", "-c", "/bin/sh -s"], ".bash_profile"))
+            found.append(([bash, "--login", "-c", command], ".bash_profile"))
         zsh = shutil.which("zsh")
         if zsh:
-            found.append(([zsh, "-c", "/bin/sh -s"], ".zshenv"))
+            found.append(([zsh, "-c", command], ".zshenv"))
         if not found:
             self.skipTest("needs bash or zsh")
         return found

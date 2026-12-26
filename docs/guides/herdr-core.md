@@ -22,7 +22,7 @@ Herdr offers two separate products: **Herdr Desktop** (which runs **Herdr Core**
   ~/.local/bin/herdr-core server start
   ```
 
-  Add `~/.local/bin` to your shell `PATH` if you want to run `herdr-core` directly. Heeler also finds `~/.local/bin/herdr-core` automatically over SSH.
+  Add `~/.local/bin` to your shell `PATH` if you want to run `herdr-core` directly. Over SSH, Heeler uses the `herdr-core` on the SSH `PATH` first, then `~/.local/bin/herdr-core`, then the standard Homebrew, `/usr/local/bin`, MacPorts, Nix, and Cargo directories, and on macOS the app bundles in `~/.local/share/herdr-core`. If yours is anywhere else, add its directory to the `PATH` that non-interactive SSH commands get.
 - **Windows:** Install from [herdr.dev/download](https://herdr.dev/download/) or [herdr.dev/core](https://herdr.dev/core/), then follow [Native Windows](#native-windows).
 
 ## Add a Host
@@ -70,7 +70,7 @@ While the core is stopped, Heeler rechecks on its own, or you can tap **Run Chec
 | Host reads | What to do |
 | --- | --- |
 | **Herdr Core is not running** | Start the Herdr desktop app or Herdr Core. A core started under another name is a Server of its own: tap **Scan Again** on the Host's page and turn it on, or use **Add by Name…** on Windows. If a crash left a socket file, start the core or allow stream-local forwarding. |
-| **Herdr Core is not installed** | Install Herdr Core on the SSH `PATH`, at `~/.local/bin/herdr-core`, or with its Windows installer, then tap **Run Checks Again**. |
+| **Herdr Core is not installed** | Install Herdr Core on the SSH `PATH`, at `~/.local/bin/herdr-core`, with Homebrew, MacPorts, Nix, or Cargo in its standard directory, or with its Windows installer, then tap **Run Checks Again**. For a custom prefix, add its directory to the `PATH` that non-interactive SSH commands get. |
 | **Herdr Core needs an update** | Run the update command on the Server's page, then tap **Run Checks Again**. |
 | **The SSH server refuses socket forwarding** | Set `AllowStreamLocalForwarding yes` in `sshd_config`, reload `sshd`, and tap **Run Checks Again**. |
 | **The Herdr Core socket path is too long** | Use a shorter session name or socket path. |
