@@ -22,7 +22,7 @@ Herdr 提供两款独立产品：**Herdr 桌面端**（底层运行 **Herdr Core
   ~/.local/bin/herdr-core server start
   ```
 
-  如需直接运行 `herdr-core`，请将 `~/.local/bin` 加入 shell 的 `PATH`。Heeler 通过 SSH 连接时也会自动检测 `~/.local/bin/herdr-core`。
+  如需直接运行 `herdr-core`，请将 `~/.local/bin` 加入 shell 的 `PATH`。通过 SSH 连接时，Heeler 优先使用 SSH `PATH` 中的 `herdr-core`，其次是 `~/.local/bin/herdr-core`，再依次查找 Homebrew、`/usr/local/bin`、MacPorts、Nix 和 Cargo 的标准目录，在 macOS 上最后查找 `~/.local/share/herdr-core` 中的应用包。如果安装在其他位置，请将其目录加入非交互式 SSH 命令使用的 `PATH`。
 - **Windows：** 前往 [herdr.dev/download](https://herdr.dev/download/) 或 [herdr.dev/core](https://herdr.dev/core/) 安装，然后参阅 [Native Windows](#native-windows)。
 
 ## 添加 Host
@@ -70,7 +70,7 @@ Heeler 会在不启动任何服务的情况下查看一次，并列出这台机�
 | Host 显示 | 操作方法 |
 | --- | --- |
 | **Herdr Core is not running** | 启动 Herdr 桌面端或 Herdr Core。以其他名称启动的 core 是一个独立的 Server：在 Host 页面上轻点 **Scan Again** 后开启它，在 Windows 上则使用 **Add by Name…**。如果崩溃留下了套接字文件，请启动 core 或允许 stream-local 转发。 |
-| **Herdr Core is not installed** | 将 Herdr Core 安装到 SSH `PATH`、`~/.local/bin/herdr-core`，或使用其 Windows 安装程序安装，然后轻点 **Run Checks Again**。 |
+| **Herdr Core is not installed** | 将 Herdr Core 安装到 SSH `PATH`、`~/.local/bin/herdr-core`，或 Homebrew、MacPorts、Nix、Cargo 的标准目录，或使用其 Windows 安装程序安装，然后轻点 **Run Checks Again**。如果使用自定义前缀，请将其目录加入非交互式 SSH 命令使用的 `PATH`。 |
 | **Herdr Core needs an update** | 运行该 Server 的页面上显示的更新命令，然后轻点 **Run Checks Again**。 |
 | **The SSH server refuses socket forwarding** | 在 `sshd_config` 中设置 `AllowStreamLocalForwarding yes`，重载 `sshd`，然后轻点 **Run Checks Again**。 |
 | **The Herdr Core socket path is too long** | 使用更短的会话名称或套接字路径。 |

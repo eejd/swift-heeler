@@ -44087,24 +44087,24 @@
         }
       }
     },
-    "It is not on the SSH PATH or at ~/.local/bin/herdr-core, or where its installer puts it on native Windows" : {
+    "It is not on the SSH PATH, at ~/.local/bin/herdr-core, in common installation directories, or where its installer puts it on native Windows" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SSH の PATH にも、~/.local/bin/herdr-core にも、ネイティブ Windows のインストーラーの設置先にもありません"
+            "value" : "SSH の PATH にも、~/.local/bin/herdr-core にも、一般的なインストール先のディレクトリにも、ネイティブ Windows のインストーラーの設置先にもありません"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它不在 SSH PATH 或 ~/.local/bin/herdr-core 中，也不在原生 Windows 安装程序的安装位置"
+            "value" : "它不在 SSH PATH、~/.local/bin/herdr-core 或常见安装目录中，也不在原生 Windows 安装程序的安装位置"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它不在 SSH 的 PATH 中，也不在 ~/.local/bin/herdr-core，在原生 Windows 上也不在其安裝程式放置的位置"
+            "value" : "它不在 SSH 的 PATH 中，也不在 ~/.local/bin/herdr-core 或常見的安裝目錄，在原生 Windows 上也不在其安裝程式放置的位置"
           }
         }
       }
