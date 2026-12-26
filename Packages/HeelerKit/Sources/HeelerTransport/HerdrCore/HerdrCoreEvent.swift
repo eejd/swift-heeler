@@ -114,7 +114,7 @@ package struct HerdrCoreTerminalRecord: Decodable, Equatable, Sendable {
     package var rows: Int
     package let identity: String?
     package var status: HerdrCoreTerminalStatus?
-    package let statusMilliseconds: Int?
+    package var statusMilliseconds: Int?
     package var records: [String: HerdrCoreTerminalStatus]
     package var turn: Int
     package var reported: Bool
@@ -388,6 +388,13 @@ package struct HerdrCoreSnapshot: Equatable, Sendable {
     }
 }
 
+/// What a `status` event says of `status_ms`: a core from before the field leaves
+/// it out, and null clears it.
+package enum HerdrCoreStatusTime: Equatable, Sendable {
+    case omitted
+    case replace(Int?)
+}
+
 /// One fact change from the core, or the local `dropped` marker.
 package enum HerdrCoreEvent: Equatable, Sendable {
     case created(HerdrCoreTerminalRecord)
@@ -395,7 +402,9 @@ package enum HerdrCoreEvent: Equatable, Sendable {
     case size(terminal: String, columns: Int, rows: Int)
     case title(terminal: String, title: String)
     case foreground(terminal: String, HerdrCoreForeground?)
-    case status(terminal: String, HerdrCoreTerminalStatus?, records: [String: HerdrCoreTerminalStatus], reported: Bool)
+    case status(
+        terminal: String, HerdrCoreTerminalStatus?, records: [String: HerdrCoreTerminalStatus], reported: Bool,
+        time: HerdrCoreStatusTime)
     case turn(terminal: String, turn: Int, state: String?)
     case labels(terminal: String, [String: String])
     case keep(terminal: String, Bool)
@@ -562,7 +571,7 @@ package struct HerdrCoreTypedEventCursor {
                     let status = try params.decode(StatusData.self, forKey: .data)
                     return .status(
                         terminal: terminal, status.status, records: status.records ?? [:],
-                        reported: status.reported ?? false)
+                        reported: status.reported ?? false, time: status.time)
                 case "turn":
                     let turn = try params.decode(TurnData.self, forKey: .data)
                     return .turn(terminal: terminal, turn: turn.turn, state: turn.state)
@@ -623,6 +632,21 @@ package struct HerdrCoreTypedEventCursor {
         package let status: HerdrCoreTerminalStatus?
         package let records: [String: HerdrCoreTerminalStatus]?
         package let reported: Bool?
+        package let time: HerdrCoreStatusTime
+
+        private enum CodingKeys: String, CodingKey {
+            case status, records, reported
+            case time = "status_ms"
+        }
+
+        package init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            status = try fields.decodeIfPresent(HerdrCoreTerminalStatus.self, forKey: .status)
+            records = try fields.decodeIfPresent([String: HerdrCoreTerminalStatus].self, forKey: .records)
+            reported = try fields.decodeIfPresent(Bool.self, forKey: .reported)
+            time = fields.contains(.time)
+                ? .replace(try fields.decodeIfPresent(Int.self, forKey: .time)) : .omitted
+        }
     }
 
     private struct TurnData: Decodable {

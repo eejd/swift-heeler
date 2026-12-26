@@ -530,7 +530,7 @@ package final class HerdrCoreConsoleProjection: ConsoleHostProjection {
             noteTurns(of: terminal) { _, _ in }
             notifyProgramWatches(of: terminal, .sample(foreground))
             changedPane = terminal
-        case .status(let terminal, let status, let records, let reported):
+        case .status(let terminal, let status, let records, let reported, let time):
             let currentRecord = self.records.first { $0.address == terminal }
             let previousState = currentRecord?.status?.normalizedState
             let nextState = status?.normalizedState
@@ -545,6 +545,7 @@ package final class HerdrCoreConsoleProjection: ConsoleHostProjection {
                 $0.status = status
                 $0.records = records
                 $0.reported = reported
+                if case .replace(let value) = time { $0.statusMilliseconds = value }
             }
             noteTurns(of: terminal) { state, kind in
                 state.noteStatus(word: nextState, turn: turn, kind: kind)
